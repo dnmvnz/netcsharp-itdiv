@@ -1,0 +1,172 @@
+@page
+@model RegisterModel
+@{
+    ViewData["Title"] = "Register";
+    ViewData["ShowChrome"] = false;
+}
+
+<div class="bm-page bm-page-narrow">
+    <div class="bm-card">
+        <h1 class="bm-card-title">Register Account</h1>
+
+        <form id="register-form" novalidate>
+            <div class="bm-field">
+                <label class="bm-label" for="username">Username</label>
+                <input class="bm-input" id="username" type="text" />
+                <div class="bm-error" id="err-username"></div>
+            </div>
+
+            <div class="bm-row">
+                <div class="bm-field">
+                    <label class="bm-label" for="firstName">First Name</label>
+                    <input class="bm-input" id="firstName" type="text" />
+                    <div class="bm-error" id="err-firstName"></div>
+                </div>
+                <div class="bm-field">
+                    <label class="bm-label" for="lastName">Last Name</label>
+                    <input class="bm-input" id="lastName" type="text" />
+                </div>
+            </div>
+
+            <div class="bm-field">
+                <label class="bm-label" for="password">Password</label>
+                <input class="bm-input" id="password" type="password" />
+                <div class="bm-error" id="err-password"></div>
+            </div>
+            <div class="bm-field">
+                <label class="bm-label" for="confirmPassword">Re-type Password</label>
+                <input class="bm-input" id="confirmPassword" type="password" />
+                <div class="bm-error" id="err-confirmPassword"></div>
+            </div>
+
+            <div class="bm-row">
+                <div class="bm-field">
+                    <label class="bm-label" for="birthDate">Birth of Date (BOD)</label>
+                    <input class="bm-input" id="birthDate" type="date" placeholder="mm/dd/yyyy" />
+                    <div class="bm-error" id="err-birthDate"></div>
+                </div>
+                <div class="bm-field">
+                    <label class="bm-label" for="gender">Gender</label>
+                    <select class="bm-select" id="gender">
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="bm-field">
+                <label class="bm-label" for="phoneNumber">Phone Number</label>
+                <input class="bm-input" id="phoneNumber" type="text" inputmode="numeric" />
+                <div class="bm-error" id="err-phoneNumber"></div>
+            </div>
+
+            <div class="bm-field">
+                <label class="bm-label" for="address">Address</label>
+                <textarea class="bm-textarea" id="address"></textarea>
+                <div class="bm-error" id="err-address"></div>
+            </div>
+
+            <button class="bm-btn bm-btn-primary bm-btn-block" type="submit" id="register-btn">Register</button>
+        </form>
+
+        <div style="margin-top:10px">
+            <a class="bm-btn bm-btn-outline bm-btn-block" href="/Login">Back to Login</a>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    var form = document.getElementById("register-form");
+    var btn = document.getElementById("register-btn");
+    var fields = ["username","firstName","password","confirmPassword","birthDate","phoneNumber","address"];
+
+    function el(id) { return document.getElementById(id); }
+    function setErr(id, msg) {
+        var input = el(id), err = el("err-" + id);
+        if (!err) return;
+        if (msg) { err.textContent = msg; err.classList.add("show"); input.classList.add("invalid"); }
+        else { err.textContent = ""; err.classList.remove("show"); input.classList.remove("invalid"); }
+    }
+    function clearErrors() { fields.forEach(f => setErr(f, "")); }
+
+    // Phone: digits only, strip anything else as the user types.
+    el("phoneNumber").addEventListener("input", function () {
+        this.value = this.value.replace(/\D/g, "");
+    });
+
+    function ageFrom(dateStr) {
+        var b = new Date(dateStr);
+        var now = new Date();
+        var age = now.getFullYear() - b.getFullYear();
+        var m = now.getMonth() - b.getMonth();
+        if (m < 0 || (m === 0 && now.getDate() < b.getDate())) age--;
+        return age;
+    }
+
+    form.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        clearErrors();
+
+        var username = el("username").value.trim();
+        var firstName = el("firstName").value.trim();
+        var lastName = el("lastName").value.trim();
+        var password = el("password").value;
+        var confirmPassword = el("confirmPassword").value;
+        var birthDate = el("birthDate").value;
+        var gender = el("gender").value;
+        var phoneNumber = el("phoneNumber").value.trim();
+        var address = el("address").value.trim();
+
+        var ok = true;
+        if (!username) { setErr("username", "Username wajib diisi"); ok = false; }
+        if (!firstName) { setErr("firstName", "First Name wajib diisi"); ok = false; }
+        if (!password) { setErr("password", "Password wajib diisi"); ok = false; }
+        if (!confirmPassword) { setErr("confirmPassword", "Konfirmasi password wajib diisi"); ok = false; }
+        else if (password !== confirmPassword) { setErr("confirmPassword", "Kata sandi tidak cocok"); ok = false; }
+        if (!phoneNumber) { setErr("phoneNumber", "Phone Number wajib diisi"); ok = false; }
+        else if (!/^\d+$/.test(phoneNumber)) { setErr("phoneNumber", "Nomor telepon hanya boleh angka"); ok = false; }
+        if (!address) { setErr("address", "Address wajib diisi"); ok = false; }
+        if (!birthDate) { setErr("birthDate", "Tanggal lahir wajib diisi"); ok = false; }
+        else {
+            var b = new Date(birthDate);
+            if (b.getTime() > Date.now()) { setErr("birthDate", "Tanggal lahir tidak boleh di masa depan."); ok = false; }
+            else if (ageFrom(birthDate) < 13) { setErr("birthDate", "Usia minimal 13 tahun."); ok = false; }
+        }
+        if (!ok) return;
+
+        btn.disabled = true;
+        try {
+            await BM.api("/api/v1/auth/register", {
+                method: "POST",
+                body: {
+                    username: username, password: password, confirmPassword: confirmPassword,
+                    firstName: firstName, lastName: lastName, birthDate: birthDate,
+                    gender: gender, phoneNumber: phoneNumber, address: address
+                }
+            });
+            BM.modal({
+                title: "Berhasil",
+                message: "Registrasi berhasil!",
+                okText: "Ke Login",
+                onOk: function () { window.location.href = "/Login"; }
+            });
+        } catch (err) {
+            if (err.status === 409) {
+                setErr("username", "Username telah digunakan, silakan pilih yang lain");
+            } else if (err.status === 400 && err.message) {
+                // Map known server messages back to the relevant field where possible.
+                if (/sandi/i.test(err.message)) setErr("confirmPassword", err.message);
+                else if (/lahir|usia/i.test(err.message)) setErr("birthDate", err.message);
+                else BM.toast(err.message, "error");
+            } else {
+                BM.toast(err.message || "Gagal mendaftar", "error");
+            }
+        } finally {
+            btn.disabled = false;
+        }
+    });
+})();
+</script>
+}

@@ -1,0 +1,127 @@
+@{
+    // When a page sets ShowHeader = false in its own block (Login / Register use
+    // a minimal header), we render only the brand bar.
+    var showChrome = ViewData["ShowChrome"] as bool? ?? true;
+}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - Binus Marketplace</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <script src="~/bm-config.js"></script>
+    <script src="~/js/bm.js" asp-append-version="true"></script>
+</head>
+<body>
+    <header class="bm-header">
+        <a class="bm-brand" href="/Home">
+            <span class="bm-logo">BM</span>
+            <span>Binus Marketplace</span>
+        </a>
+        <div class="bm-header-spacer"></div>
+        @if (showChrome)
+        {
+            <div class="bm-header-actions">
+                <div class="bm-dropdown" id="bm-notif-wrap">
+                    <button type="button" class="bm-iconbtn" id="bm-bell" aria-label="Notifications" title="Notifications">
+                        &#128276;
+                        <span class="bm-badge" id="bm-notif-badge" style="display:none">0</span>
+                    </button>
+                    <div class="bm-dropdown-menu bm-notif-menu" id="bm-notif-menu">
+                        <div class="bm-notif-title">Notifications</div>
+                        <div id="bm-notif-list">
+                            <div class="bm-notif-empty">Memuat...</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="bm-dropdown" id="bm-profile-wrap">
+                    <button type="button" class="bm-avatar-btn" id="bm-avatar" aria-label="Profile">
+                        <img id="bm-avatar-img" alt="Profile" data-fallback />
+                    </button>
+                    <div class="bm-dropdown-menu" id="bm-profile-menu">
+                        <a class="bm-dropdown-item" href="/EditProfile">Edit Profile</a>
+                        <button type="button" class="bm-dropdown-item" id="bm-logout">Logout</button>
+                    </div>
+                </div>
+            </div>
+        }
+    </header>
+
+    <main>
+        @RenderBody()
+    </main>
+
+    @if (showChrome)
+    {
+        <script>
+        // Header behaviour: toggles, avatar, logout, and loading notifications.
+        (function () {
+            if (!BM.isLoggedIn()) return;
+
+            function toggle(menu, open) {
+                document.querySelectorAll(".bm-dropdown-menu.open").forEach(function (m) {
+                    if (m !== menu) m.classList.remove("open");
+                });
+                menu.classList.toggle("open", open);
+            }
+            document.addEventListener("click", function (e) {
+                if (!e.target.closest(".bm-dropdown")) {
+                    document.querySelectorAll(".bm-dropdown-menu.open").forEach(m => m.classList.remove("open"));
+                }
+            });
+
+            var bell = document.getElementById("bm-bell");
+            var notifMenu = document.getElementById("bm-notif-menu");
+            bell.addEventListener("click", function (e) {
+                e.stopPropagation();
+                toggle(notifMenu, !notifMenu.classList.contains("open"));
+            });
+
+            var avatarBtn = document.getElementById("bm-avatar");
+            var profMenu = document.getElementById("bm-profile-menu");
+            avatarBtn.addEventListener("click", function (e) {
+                e.stopPropagation();
+                toggle(profMenu, !profMenu.classList.contains("open"));
+            });
+
+            document.getElementById("bm-logout").addEventListener("click", BM.logout);
+
+            // avatar image from cached user, refined by /profile
+            var user = BM.getUser();
+            var avatarImg = document.getElementById("bm-avatar-img");
+            BM.imgFallback(avatarImg);
+            avatarImg.src = (user && user.avatarUrl) ? user.avatarUrl : BM.PLACEHOLDER;
+
+            // Load notifications into the bell dropdown.
+            BM.api("/api/v1/notifications").then(function (r) {
+                var list = document.getElementById("bm-notif-list");
+                var badge = document.getElementById("bm-notif-badge");
+                var items = r.data || [];
+                var unread = items.filter(n => !n.isRead).length;
+                if (unread > 0) { badge.textContent = unread; badge.style.display = "flex"; }
+                if (!items.length) {
+                    list.innerHTML = '<div class="bm-notif-empty">Belum ada notifikasi.</div>';
+                    return;
+                }
+                list.innerHTML = items.map(function (n) {
+                    return '<div class="bm-notif-item">' +
+                        '<img class="bm-notif-avatar" src="' + BM.PLACEHOLDER + '" alt="">' +
+                        '<div class="bm-notif-body">' +
+                          '<div class="bm-notif-name">' + BM.escapeHtml(n.senderName) + '</div>' +
+                          '<div class="bm-notif-preview">' + BM.escapeHtml(n.messagePreview || "") + '</div>' +
+                        '</div>' +
+                        '<div class="bm-notif-time">' + BM.escapeHtml(BM.relativeTime(n.createdAt)) + '</div>' +
+                      '</div>';
+                }).join("");
+            }).catch(function () {
+                document.getElementById("bm-notif-list").innerHTML =
+                    '<div class="bm-notif-empty">Gagal memuat notifikasi.</div>';
+            });
+        })();
+        </script>
+    }
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

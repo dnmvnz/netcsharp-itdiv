@@ -1,0 +1,22 @@
+@page
+@model ErrorModel
+@{
+    ViewData["Title"] = "Error";
+    ViewData["ShowChrome"] = false;
+}
+
+<div class="bm-page bm-page-narrow">
+    <div class="bm-card">
+        <h1 class="bm-card-title">Terjadi kesalahan</h1>
+        <p style="text-align:center;color:var(--bm-muted)">
+            Maaf, terjadi kesalahan saat memproses permintaan Anda.
+        </p>
+        @if (Model.ShowRequestId)
+        {
+            <p style="text-align:center"><strong>Request ID:</strong> <code>@Model.RequestId</code></p>
+        }
+        <div style="text-align:center;margin-top:16px">
+            <a class="bm-btn bm-btn-primary" href="/Home">Kembali ke Home</a>
+        </div>
+    </div>
+</div>

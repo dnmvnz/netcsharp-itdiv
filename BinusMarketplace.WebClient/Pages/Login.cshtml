@@ -1,0 +1,88 @@
+@page
+@model LoginModel
+@{
+    ViewData["Title"] = "Login";
+    ViewData["ShowChrome"] = false;
+}
+
+<div class="bm-page bm-page-narrow">
+    <div class="bm-card">
+        <h1 class="bm-card-title">Login to BM</h1>
+
+        <form id="login-form" novalidate>
+            <div class="bm-field">
+                <label class="bm-label" for="username">Username</label>
+                <input class="bm-input" id="username" type="text" placeholder="Enter username" autocomplete="username" />
+                <div class="bm-error" id="err-username"></div>
+            </div>
+            <div class="bm-field">
+                <label class="bm-label" for="password">Password</label>
+                <input class="bm-input" id="password" type="password" placeholder="Enter password" autocomplete="current-password" />
+                <div class="bm-error" id="err-password"></div>
+            </div>
+            <button class="bm-btn bm-btn-primary bm-btn-block" type="submit" id="login-btn">Login</button>
+        </form>
+
+        <div class="bm-divider-or">or</div>
+        <a class="bm-btn bm-btn-outline bm-btn-block" href="/Register">Register New Account</a>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    // Already logged in -> go Home.
+    if (BM.isLoggedIn()) { window.location.href = "/Home"; return; }
+
+    var form = document.getElementById("login-form");
+    var uName = document.getElementById("username");
+    var pass = document.getElementById("password");
+    var errU = document.getElementById("err-username");
+    var errP = document.getElementById("err-password");
+    var btn = document.getElementById("login-btn");
+
+    function setErr(input, el, msg) {
+        if (msg) { el.textContent = msg; el.classList.add("show"); input.classList.add("invalid"); }
+        else { el.textContent = ""; el.classList.remove("show"); input.classList.remove("invalid"); }
+    }
+
+    form.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        setErr(uName, errU, ""); setErr(pass, errP, "");
+
+        // Trim username client-side.
+        var username = uName.value.trim();
+        uName.value = username;
+        var password = pass.value;
+
+        // Empty fields -> inline red (no popup).
+        var ok = true;
+        if (!username) { setErr(uName, errU, "Username wajib diisi"); ok = false; }
+        if (!password) { setErr(pass, errP, "Password wajib diisi"); ok = false; }
+        if (!ok) return;
+
+        btn.disabled = true;
+        try {
+            var r = await BM.api("/api/v1/auth/login", {
+                method: "POST",
+                body: { username: username, password: password }
+            });
+            BM.setToken(r.data.token);
+            BM.setUser(r.data.user);
+            window.location.href = "/Home";
+        } catch (err) {
+            // Invalid credentials or lockout -> popup message from the API.
+            if (err.status === 429) {
+                BM.toast("Terlalu banyak percobaan, coba lagi nanti", "error");
+            } else if (err.status === 401) {
+                BM.toast("Username atau password salah", "error");
+            } else {
+                BM.toast(err.message || "Gagal login", "error");
+            }
+        } finally {
+            btn.disabled = false;
+        }
+    });
+})();
+</script>
+}
