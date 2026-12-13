@@ -1,0 +1,179 @@
+@page
+@model EditProductModel
+@{
+    ViewData["Title"] = "Edit Product";
+}
+
+<div class="bm-page bm-page-narrow">
+    <a class="bm-back" id="back-link" href="/Home">&larr; Back to My Listings</a>
+
+    <div class="bm-card">
+        <h1 class="bm-card-title">Edit Product Information</h1>
+
+        <div id="loading" class="bm-empty">Memuat...</div>
+
+        <form id="edit-form" novalidate style="display:none">
+            <div class="bm-field">
+                <label class="bm-label">Manage Photos (Max 10)</label>
+                <div class="bm-photos" id="photos"></div>
+                <!-- hidden file input drives the "+ Add Photo" tile -->
+                <input type="file" id="add-photo-input" accept=".jpg,.jpeg,.png" style="display:none" />
+                <div class="bm-hint">Click the X to delete a photo, or click "+ Add Photo" to upload more.</div>
+                <div class="bm-error" id="err-photos"></div>
+            </div>
+
+            <div class="bm-field">
+                <label class="bm-label" for="name">Item Name</label>
+                <input class="bm-input" id="name" type="text" />
+                <div class="bm-error" id="err-name"></div>
+            </div>
+            <div class="bm-field">
+                <label class="bm-label" for="price">Price (IDR)</label>
+                <input class="bm-input" id="price" type="text" inputmode="numeric" />
+                <div class="bm-error" id="err-price"></div>
+            </div>
+            <div class="bm-field">
+                <label class="bm-label" for="description">Description</label>
+                <textarea class="bm-textarea" id="description" maxlength="2000"></textarea>
+                <div class="bm-error" id="err-description"></div>
+            </div>
+
+            <div class="bm-row">
+                <button class="bm-btn bm-btn-primary bm-btn-block" type="submit" id="save-btn">Save Changes</button>
+                <a class="bm-btn bm-btn-outline bm-btn-block" id="cancel-link" href="/Home">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    if (!BM.requireAuth()) return;
+
+    var params = new URLSearchParams(window.location.search);
+    var productId = params.get("id");
+    if (!productId) { window.location.href = "/Home"; return; }
+
+    function el(id) { return document.getElementById(id); }
+    function setErr(id, msg) {
+        var input = el(id), err = el("err-" + id);
+        if (msg) { err.textContent = msg; err.classList.add("show"); if (input) input.classList.add("invalid"); }
+        else { err.textContent = ""; err.classList.remove("show"); if (input) input.classList.remove("invalid"); }
+    }
+
+    var product = null;
+
+    function renderPhotos() {
+        var host = el("photos");
+        var images = product.images || [];
+        var tiles = images.map(function (im) {
+            return '<div class="bm-photo" data-image-id="' + im.id + '">' +
+                '<img src="' + BM.escapeHtml(im.url) + '" alt="" data-fallback>' +
+                '<button type="button" class="bm-photo-x" title="Hapus foto">&times;</button>' +
+              '</div>';
+        }).join("");
+        // "+ Add Photo" tile only when under the 10-image cap.
+        var addTile = images.length < 10
+            ? '<button type="button" class="bm-photo-add" id="add-photo-tile">+ Add<br>Photo</button>' : '';
+        host.innerHTML = tiles + addTile;
+        BM.bindImageFallbacks(host);
+
+        host.querySelectorAll(".bm-photo-x").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                var imageId = btn.closest(".bm-photo").dataset.imageId;
+                deletePhoto(imageId);
+            });
+        });
+        var addTileEl = el("add-photo-tile");
+        if (addTileEl) addTileEl.addEventListener("click", function () { el("add-photo-input").click(); });
+    }
+
+    function deletePhoto(imageId) {
+        // The API refuses to delete the last remaining image (needs >= 1).
+        if ((product.images || []).length <= 1) {
+            setErr("photos", "Minimal 1 foto wajib ada.");
+            return;
+        }
+        setErr("photos", "");
+        BM.api("/api/v1/products/" + productId + "/images/" + imageId, { method: "DELETE" })
+            .then(function (r) { product = r.data; renderPhotos(); })
+            .catch(function (ex) { setErr("photos", ex.message || "Gagal menghapus foto."); });
+    }
+
+    el("add-photo-input").addEventListener("change", function () {
+        var file = this.files[0];
+        if (!file) return;
+        if (!/\.(jpe?g|png)$/i.test(file.name) && !["image/jpeg","image/png"].includes(file.type)) {
+            setErr("photos", "Hanya file .jpg, .jpeg, .png yang diperbolehkan");
+            this.value = ""; return;
+        }
+        setErr("photos", "");
+        var fd = new FormData();
+        fd.append("image", file);
+        BM.api("/api/v1/products/" + productId + "/images", { method: "POST", body: fd })
+            .then(function (r) { product = r.data; renderPhotos(); })
+            .catch(function (ex) { setErr("photos", ex.message || "Gagal menambah foto."); });
+        this.value = "";
+    });
+
+    el("price").addEventListener("input", function () {
+        // Pure number, no thousands separators.
+        this.value = this.value.replace(/\D/g, "");
+    });
+
+    el("edit-form").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        ["name","price","description"].forEach(f => setErr(f, ""));
+
+        var name = el("name").value.trim();
+        var priceStr = el("price").value.trim();
+        var description = el("description").value.trim();
+        var price = Number(priceStr);
+
+        var ok = true;
+        if (!name) { setErr("name", "Nama item wajib diisi"); ok = false; }
+        if (!priceStr) { setErr("price", "Harga wajib diisi"); ok = false; }
+        else if (!(price > 0)) { setErr("price", "Harga harus berupa angka lebih dari 0"); ok = false; }
+        if (!description) { setErr("description", "Deskripsi wajib diisi"); ok = false; }
+        else if (description.length > 2000) { setErr("description", "Deskripsi maksimal 2000 karakter"); ok = false; }
+        // Must keep at least one image.
+        if (!(product.images || []).length) { setErr("photos", "Minimal 1 foto wajib ada."); ok = false; }
+        if (!ok) return;
+
+        var btn = el("save-btn");
+        btn.disabled = true;
+        try {
+            await BM.api("/api/v1/products/" + productId, {
+                method: "PUT",
+                body: { name: name, price: price, description: description }
+            });
+            // Custom UI popup (modal), never window.alert.
+            BM.modal({
+                title: "Tersimpan",
+                message: "Perubahan produk berhasil disimpan.",
+                okText: "Lihat Produk",
+                onOk: function () { window.location.href = "/ProductDetail?id=" + productId; }
+            });
+        } catch (ex) {
+            BM.toast(ex.message || "Gagal menyimpan perubahan", "error");
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
+    // Load the product (owner only; API returns 403 to non-owner on save).
+    BM.api("/api/v1/products/" + productId).then(function (r) {
+        product = r.data;
+        el("name").value = product.name || "";
+        el("price").value = product.price != null ? String(Math.trunc(product.price)) : "";
+        el("description").value = product.description || "";
+        renderPhotos();
+        el("loading").style.display = "none";
+        el("edit-form").style.display = "block";
+    }).catch(function (ex) {
+        el("loading").textContent = ex.message || "Produk tidak ditemukan.";
+    });
+})();
+</script>
+}
