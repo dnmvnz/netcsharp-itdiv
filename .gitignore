@@ -1,0 +1,18 @@
+# Build output
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# Rider / VS Code
+.idea/
+*.DotSettings.user
+
+# EF / local db artifacts
+*.mdf
+*.ldf
+
+# Uploaded images (keep the folder, not its contents)
+BinusMarketplace.Api/wwwroot/uploads/*
+!BinusMarketplace.Api/wwwroot/uploads/.gitkeep

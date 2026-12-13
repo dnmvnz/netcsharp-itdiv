@@ -1,0 +1,6 @@
+@BinusMarketplace.Api_HostAddress = http://localhost:5101
+
+GET {{BinusMarketplace.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
