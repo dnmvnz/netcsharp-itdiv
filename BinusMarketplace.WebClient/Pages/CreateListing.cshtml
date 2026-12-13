@@ -1,0 +1,119 @@
+@page
+@model CreateListingModel
+@{
+    ViewData["Title"] = "Create Listing";
+}
+
+<div class="bm-page bm-page-narrow">
+    <a class="bm-back" href="/Home">&larr; Cancel</a>
+
+    <div class="bm-card">
+        <h1 class="bm-card-title">Create New Listing</h1>
+
+        <form id="create-form" novalidate>
+            <div class="bm-field">
+                <label class="bm-label">Upload Photos (Min 1, Max 10)</label>
+                <input type="file" id="images" accept=".jpg,.jpeg,.png" multiple />
+                <div class="bm-hint">Format: JPG, PNG</div>
+                <div class="bm-error" id="err-images"></div>
+            </div>
+            <div class="bm-field">
+                <label class="bm-label" for="name">Item Name</label>
+                <input class="bm-input" id="name" type="text" placeholder="e.g. Mechanical Keyboard" />
+                <div class="bm-error" id="err-name"></div>
+            </div>
+            <div class="bm-field">
+                <label class="bm-label" for="price">Price (IDR)</label>
+                <input class="bm-input" id="price" type="text" inputmode="numeric" placeholder="0" />
+                <div class="bm-error" id="err-price"></div>
+            </div>
+            <div class="bm-field">
+                <label class="bm-label" for="description">Description</label>
+                <textarea class="bm-textarea" id="description" placeholder="Describe the item's condition, features, etc."></textarea>
+                <div class="bm-error" id="err-description"></div>
+            </div>
+            <button class="bm-btn bm-btn-primary bm-btn-block" type="submit" id="submit-btn">Submit Listing</button>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    if (!BM.requireAuth()) return;
+
+    function el(id) { return document.getElementById(id); }
+    function setErr(id, msg) {
+        var input = el(id), err = el("err-" + id);
+        if (msg) { err.textContent = msg; err.classList.add("show"); if (input) input.classList.add("invalid"); }
+        else { err.textContent = ""; err.classList.remove("show"); if (input) input.classList.remove("invalid"); }
+    }
+
+    // Price: pure digits only (no separators), as the user types.
+    el("price").addEventListener("input", function () {
+        this.value = this.value.replace(/\D/g, "");
+    });
+
+    var ALLOWED = ["image/jpeg", "image/png"];
+    var ALLOWED_EXT = /\.(jpe?g|png)$/i;
+
+    el("create-form").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        ["images","name","price","description"].forEach(f => setErr(f, ""));
+
+        var files = el("images").files;
+        var name = el("name").value.trim();
+        var priceStr = el("price").value.trim();
+        var description = el("description").value.trim();
+        var price = Number(priceStr);
+
+        var ok = true;
+        if (!files.length) { setErr("images", "Minimal 1 foto wajib diunggah"); ok = false; }
+        else if (files.length > 10) { setErr("images", "Maksimal 10 foto"); ok = false; }
+        else {
+            for (var i = 0; i < files.length; i++) {
+                if (!ALLOWED.includes(files[i].type) && !ALLOWED_EXT.test(files[i].name)) {
+                    setErr("images", "Hanya file .jpg, .jpeg, .png yang diperbolehkan"); ok = false; break;
+                }
+            }
+        }
+        if (!name) { setErr("name", "Nama item wajib diisi"); ok = false; }
+        if (!priceStr) { setErr("price", "Harga wajib diisi"); ok = false; }
+        else if (!(price > 0)) { setErr("price", "Harga harus berupa angka lebih dari 0"); ok = false; }
+        if (!description) { setErr("description", "Deskripsi wajib diisi"); ok = false; }
+        else if (description.length > 2000) { setErr("description", "Deskripsi maksimal 2000 karakter"); ok = false; }
+        if (!ok) return;
+
+        var fd = new FormData();
+        fd.append("name", name);
+        fd.append("price", priceStr);
+        fd.append("description", description);
+        for (var j = 0; j < files.length; j++) fd.append("images", files[j]);
+
+        var btn = el("submit-btn");
+        btn.disabled = true;
+        try {
+            var r = await BM.api("/api/v1/products", { method: "POST", body: fd });
+            var id = r.data && r.data.id;
+            BM.modal({
+                title: "Berhasil",
+                message: "Listing berhasil dibuat.",
+                okText: "Lihat",
+                onOk: function () {
+                    window.location.href = id ? ("/ProductDetail?id=" + id) : "/Home";
+                }
+            });
+        } catch (err) {
+            // Upload timeout at the transport level -> specific message.
+            if (err.status === 503 || err.status === 504) {
+                BM.toast("Koneksi terputus saat mengunggah, silakan coba lagi", "error");
+            } else {
+                BM.toast(err.message || "Gagal membuat listing", "error");
+            }
+        } finally {
+            btn.disabled = false;
+        }
+    });
+})();
+</script>
+}

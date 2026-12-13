@@ -1,0 +1,158 @@
+@page
+@model HomeModel
+@{
+    ViewData["Title"] = "Home";
+}
+
+<div class="bm-page">
+    <!-- My Listings -->
+    <div class="bm-section">
+        <div class="bm-section-head">
+            <h2 class="bm-section-title">My Listings</h2>
+            <a class="bm-btn bm-btn-primary bm-btn-sm" href="/CreateListing">+ Create Listing</a>
+        </div>
+        <input class="bm-input bm-search" id="mine-search" type="text" placeholder="Search in My Listings..." />
+        <div class="bm-grid" id="mine-grid" style="margin-top:14px"></div>
+        <div class="bm-pager" id="mine-pager"></div>
+    </div>
+
+    <!-- Marketplace -->
+    <div class="bm-section">
+        <div class="bm-section-head">
+            <h2 class="bm-section-title">Marketplace</h2>
+        </div>
+        <input class="bm-input bm-search" id="mkt-search" type="text" placeholder="Search items in Marketplace..." />
+        <div class="bm-grid" id="mkt-grid" style="margin-top:14px"></div>
+        <div class="bm-pager" id="mkt-pager"></div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    if (!BM.requireAuth()) return;
+
+    function cardHtml(p) {
+        var img = (p.images && p.images.length) ? p.images[0].url : BM.PLACEHOLDER;
+        var sold = p.status === "sold"
+            ? '<div class="bm-sold-badge">SOLD</div>' : '';
+        return '<div class="bm-product-card" data-id="' + p.id + '">' +
+            '<img class="bm-product-thumb" src="' + BM.escapeHtml(img) + '" alt="" data-fallback>' +
+            '<div class="bm-product-info">' +
+              '<div class="bm-product-name" title="' + BM.escapeHtml(p.name) + '">' + BM.escapeHtml(p.name) + '</div>' +
+              '<div class="bm-product-price">' + BM.formatIDR(p.price) + '</div>' +
+              sold +
+            '</div></div>';
+    }
+
+    function bindCards(grid) {
+        grid.querySelectorAll(".bm-product-card").forEach(function (c) {
+            c.addEventListener("click", function () {
+                window.location.href = "/ProductDetail?id=" + c.dataset.id;
+            });
+        });
+        BM.bindImageFallbacks(grid);
+    }
+
+    // ---- My Listings: /products/mine (array, includes sold). Client-side
+    //      search + pagination since the endpoint returns the full list. ----
+    var mineAll = [];
+    var minePage = 1;
+    var MINE_SIZE = 8;
+    var mineQuery = "";
+
+    function renderMine() {
+        var grid = document.getElementById("mine-grid");
+        var filtered = mineAll.filter(function (p) {
+            if (!mineQuery) return true;
+            var q = mineQuery.toLowerCase();
+            return (p.name || "").toLowerCase().includes(q) ||
+                   (p.description || "").toLowerCase().includes(q);
+        });
+        var totalPages = Math.max(1, Math.ceil(filtered.length / MINE_SIZE));
+        if (minePage > totalPages) minePage = totalPages;
+        var slice = filtered.slice((minePage - 1) * MINE_SIZE, minePage * MINE_SIZE);
+        grid.innerHTML = slice.length
+            ? slice.map(cardHtml).join("")
+            : '<div class="bm-empty">Belum ada listing.</div>';
+        bindCards(grid);
+        renderPager("mine-pager", minePage, totalPages, function (p) { minePage = p; renderMine(); });
+    }
+
+    function loadMine() {
+        BM.api("/api/v1/products/mine").then(function (r) {
+            mineAll = r.data || [];
+            renderMine();
+        }).catch(function () {
+            document.getElementById("mine-grid").innerHTML =
+                '<div class="bm-empty">Gagal memuat listing Anda.</div>';
+        });
+    }
+
+    // ---- Marketplace: /products?search=&page= (server paginates, excludes
+    //      sold and the caller's own). SPA grid reload on search/page. ----
+    var mktPage = 1;
+    var mktQuery = "";
+
+    function loadMkt() {
+        var grid = document.getElementById("mkt-grid");
+        var qs = "?search=" + encodeURIComponent(mktQuery) + "&page=" + mktPage;
+        BM.api("/api/v1/products" + qs).then(function (r) {
+            var data = r.data || {};
+            var items = data.items || [];
+            grid.innerHTML = items.length
+                ? items.map(cardHtml).join("")
+                : '<div class="bm-empty">Tidak ada produk ditemukan.</div>';
+            bindCards(grid);
+            renderPager("mkt-pager", data.page || 1, data.totalPages || 1, function (p) {
+                mktPage = p; loadMkt();
+            });
+        }).catch(function () {
+            grid.innerHTML = '<div class="bm-empty">Gagal memuat marketplace.</div>';
+        });
+    }
+
+    // ---- shared pager renderer ----
+    function renderPager(hostId, current, totalPages, onGo) {
+        var host = document.getElementById(hostId);
+        host.innerHTML = "";
+        if (totalPages <= 1) return;
+
+        function btn(label, page, opts) {
+            opts = opts || {};
+            var b = document.createElement("button");
+            b.type = "button";
+            b.className = "bm-page-btn" + (opts.active ? " active" : "");
+            b.textContent = label;
+            b.disabled = !!opts.disabled;
+            if (!opts.disabled && !opts.active) b.addEventListener("click", function () { onGo(page); });
+            host.appendChild(b);
+        }
+        btn("< Prev", current - 1, { disabled: current <= 1 });
+        for (var i = 1; i <= totalPages; i++) {
+            btn(String(i), i, { active: i === current });
+        }
+        btn("Next >", current + 1, { disabled: current >= totalPages });
+    }
+
+    // debounce helper so typing doesn't fire a request per keystroke
+    function debounce(fn, ms) {
+        var t;
+        return function () { clearTimeout(t); t = setTimeout(fn, ms); };
+    }
+
+    document.getElementById("mine-search").addEventListener("input", debounce(function () {
+        mineQuery = document.getElementById("mine-search").value.trim();
+        minePage = 1; renderMine();
+    }, 250));
+
+    document.getElementById("mkt-search").addEventListener("input", debounce(function () {
+        mktQuery = document.getElementById("mkt-search").value.trim();
+        mktPage = 1; loadMkt();
+    }, 300));
+
+    loadMine();
+    loadMkt();
+})();
+</script>
+}
