@@ -1,0 +1,190 @@
+@page
+@model ProductDetailModel
+@{
+    ViewData["Title"] = "Detail Produk";
+}
+
+<div class="bm-page">
+    <a class="bm-back" id="back-link" href="/Home">&larr; Back to Marketplace</a>
+
+    <!-- Seller-only action bar (hidden for buyers) -->
+    <div class="bm-seller-actions" id="seller-actions" style="display:none">
+        <button class="bm-btn bm-btn-green bm-btn-sm" id="mark-sold-btn" type="button">Mark as Sold</button>
+        <button class="bm-btn bm-btn-danger bm-btn-sm" id="delete-btn" type="button">Delete Product</button>
+        <a class="bm-btn bm-btn-outline bm-btn-sm" id="edit-btn" href="#">&#9998; Edit Product</a>
+    </div>
+
+    <div class="bm-card" id="detail-card">
+        <div class="bm-empty">Memuat...</div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    if (!BM.requireAuth()) return;
+
+    var params = new URLSearchParams(window.location.search);
+    var productId = params.get("id");
+    var card = document.getElementById("detail-card");
+    if (!productId) { card.innerHTML = '<div class="bm-empty">Produk tidak ditemukan.</div>'; return; }
+
+    var me = BM.getUser();
+    var product = null;
+
+    function render() {
+        var isOwner = me && product.sellerId === me.id;
+        document.getElementById("back-link").textContent = isOwner ? "\u2190 Back to My Listings" : "\u2190 Back to Marketplace";
+
+        // Seller action bar only on the owner's own product.
+        if (isOwner) {
+            document.getElementById("seller-actions").style.display = "flex";
+            document.getElementById("edit-btn").href = "/EditProduct?id=" + product.id;
+        }
+
+        var images = product.images || [];
+        var mainUrl = images.length ? images[0].url : BM.PLACEHOLDER;
+        var sold = product.status === "sold" ? '<span class="bm-sold-badge" style="margin-left:10px">SOLD</span>' : '';
+
+        var thumbs = images.map(function (im, i) {
+            return '<img class="bm-thumb' + (i === 0 ? " active" : "") + '" data-url="' +
+                BM.escapeHtml(im.url) + '" src="' + BM.escapeHtml(im.url) + '" alt="" data-fallback>';
+        }).join("");
+
+        // Seller-info card: buyers only.
+        var sellerBox = isOwner ? "" :
+            '<div class="bm-seller-box">' +
+              '<img id="seller-avatar" src="' + BM.escapeHtml(product.sellerAvatarUrl || BM.PLACEHOLDER) + '" alt="" data-fallback>' +
+              '<div>' +
+                '<div class="bm-seller-name">' + BM.escapeHtml(product.sellerName || "") + '</div>' +
+                '<div class="bm-seller-active">Active ' + BM.escapeHtml(BM.relativeTime(product.sellerLastLoginAt) || "recently") + '</div>' +
+              '</div>' +
+            '</div>';
+
+        card.innerHTML =
+            '<img class="bm-detail-main-img" id="main-img" src="' + BM.escapeHtml(mainUrl) + '" alt="" data-fallback>' +
+            '<div class="bm-thumbs" id="thumbs">' + thumbs + '</div>' +
+            '<div class="bm-detail-name">' + BM.escapeHtml(product.name) + sold + '</div>' +
+            '<div class="bm-detail-price">' + BM.formatIDR(product.price) + '</div>' +
+            '<div class="bm-detail-desc">' + BM.escapeHtml(product.description || "") + '</div>' +
+            sellerBox +
+            '<div class="bm-comments-title">Comments</div>' +
+            '<form class="bm-comment-form" id="comment-form" novalidate>' +
+              '<input class="bm-input" id="comment-input" type="text" placeholder="Ask a question about this item..." maxlength="500">' +
+              '<button class="bm-btn bm-btn-primary" type="submit" id="comment-btn">Post</button>' +
+            '</form>' +
+            '<div class="bm-error" id="err-comment"></div>' +
+            '<div id="comments-list"></div>';
+
+        BM.bindImageFallbacks(card);
+
+        // Thumbnail click swaps the main image (no page refresh).
+        var mainImg = document.getElementById("main-img");
+        card.querySelectorAll(".bm-thumb").forEach(function (t) {
+            t.addEventListener("click", function () {
+                mainImg.src = t.dataset.url;
+                card.querySelectorAll(".bm-thumb").forEach(x => x.classList.remove("active"));
+                t.classList.add("active");
+            });
+        });
+
+        wireComments();
+        loadComments();
+    }
+
+    function wireComments() {
+        var form = document.getElementById("comment-form");
+        var input = document.getElementById("comment-input");
+        var err = document.getElementById("err-comment");
+        var btn = document.getElementById("comment-btn");
+
+        form.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            err.classList.remove("show"); input.classList.remove("invalid");
+            var body = input.value;
+
+            // Block empty / whitespace-only; max 500.
+            if (!body.trim()) {
+                err.textContent = "Komentar tidak boleh kosong";
+                err.classList.add("show"); input.classList.add("invalid");
+                return;
+            }
+            if (body.length > 500) {
+                err.textContent = "Komentar maksimal 500 karakter";
+                err.classList.add("show"); input.classList.add("invalid");
+                return;
+            }
+
+            btn.disabled = true;
+            try {
+                // Posting a comment triggers a seller notification server-side.
+                await BM.api("/api/v1/products/" + productId + "/comments", {
+                    method: "POST", body: { body: body }
+                });
+                input.value = "";
+                loadComments();
+            } catch (ex) {
+                if (ex.status === 400 && ex.message) {
+                    err.textContent = ex.message; err.classList.add("show"); input.classList.add("invalid");
+                } else {
+                    BM.toast(ex.message || "Gagal mengirim komentar", "error");
+                }
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    }
+
+    function loadComments() {
+        BM.api("/api/v1/products/" + productId + "/comments").then(function (r) {
+            var list = document.getElementById("comments-list");
+            var items = r.data || [];
+            if (!items.length) { list.innerHTML = '<div class="bm-empty">Belum ada komentar.</div>'; return; }
+            list.innerHTML = items.map(function (c) {
+                var isSeller = product && c.userId === product.sellerId;
+                var tag = isSeller ? ' <span class="bm-seller-tag">(Seller)</span>' : '';
+                return '<div class="bm-comment">' +
+                    '<span class="bm-comment-author">' + BM.escapeHtml(c.userName) + tag + ':</span> ' +
+                    BM.escapeHtml(c.body) +
+                  '</div>';
+            }).join("");
+        }).catch(function () {
+            document.getElementById("comments-list").innerHTML =
+                '<div class="bm-empty">Gagal memuat komentar.</div>';
+        });
+    }
+
+    // Seller actions
+    document.getElementById("mark-sold-btn").addEventListener("click", async function () {
+        try {
+            await BM.api("/api/v1/products/" + productId + "/mark-sold", { method: "POST" });
+            BM.toast("Produk ditandai terjual.", "success");
+            setTimeout(() => window.location.href = "/Home", 900);
+        } catch (ex) { BM.toast(ex.message || "Gagal menandai terjual", "error"); }
+    });
+
+    document.getElementById("delete-btn").addEventListener("click", function () {
+        BM.modal({
+            title: "Hapus Produk",
+            message: "Yakin ingin menghapus produk ini? Tindakan tidak dapat dibatalkan.",
+            okText: "Hapus",
+            onOk: async function () {
+                try {
+                    await BM.api("/api/v1/products/" + productId, { method: "DELETE" });
+                    BM.toast("Produk dihapus.", "success");
+                    setTimeout(() => window.location.href = "/Home", 900);
+                } catch (ex) { BM.toast(ex.message || "Gagal menghapus produk", "error"); }
+            }
+        });
+    });
+
+    // Load the product.
+    BM.api("/api/v1/products/" + productId).then(function (r) {
+        product = r.data;
+        render();
+    }).catch(function (ex) {
+        card.innerHTML = '<div class="bm-empty">' + BM.escapeHtml(ex.message || "Produk tidak ditemukan.") + '</div>';
+    });
+})();
+</script>
+}
