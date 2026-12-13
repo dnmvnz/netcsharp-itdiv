@@ -16,7 +16,10 @@ obj/
 # Uploaded images (keep the folder, not its contents)
 BinusMarketplace.Api/wwwroot/uploads/*
 !BinusMarketplace.Api/wwwroot/uploads/.gitkeep
+<<<<<<< HEAD
 
 # KiroCrew internal
 .agents/
 
+=======
+>>>>>>> cf707d5 (Tugas Csharp ITDIV)
