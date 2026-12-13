@@ -25,6 +25,7 @@
                 <div class="bm-field">
                     <label class="bm-label" for="lastName">Last Name</label>
                     <input class="bm-input" id="lastName" type="text" />
+                    <div class="bm-error" id="err-lastName"></div>
                 </div>
             </div>
 
@@ -80,7 +81,7 @@
 (function () {
     var form = document.getElementById("register-form");
     var btn = document.getElementById("register-btn");
-    var fields = ["username","firstName","password","confirmPassword","birthDate","phoneNumber","address"];
+    var fields = ["username","firstName","lastName","password","confirmPassword","birthDate","phoneNumber","address"];
 
     function el(id) { return document.getElementById(id); }
     function setErr(id, msg) {
@@ -122,6 +123,7 @@
         var ok = true;
         if (!username) { setErr("username", "Username wajib diisi"); ok = false; }
         if (!firstName) { setErr("firstName", "First Name wajib diisi"); ok = false; }
+        if (!lastName) { setErr("lastName", "Last Name wajib diisi"); ok = false; }
         if (!password) { setErr("password", "Password wajib diisi"); ok = false; }
         if (!confirmPassword) { setErr("confirmPassword", "Konfirmasi password wajib diisi"); ok = false; }
         else if (password !== confirmPassword) { setErr("confirmPassword", "Kata sandi tidak cocok"); ok = false; }
