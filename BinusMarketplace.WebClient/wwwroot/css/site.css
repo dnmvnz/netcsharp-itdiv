@@ -31,8 +31,8 @@ a:hover { text-decoration: underline; }
 
 /* ---- header ------------------------------------------------------------ */
 .bm-header {
-  background: var(--bm-lavender-2);
-  border-bottom: 1px solid var(--bm-border);
+  background: #d4c4ef;
+  border-bottom: 1px solid #c3afe8;
   padding: 14px 28px;
   display: flex;
   align-items: center;

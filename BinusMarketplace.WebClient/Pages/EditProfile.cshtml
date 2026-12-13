@@ -18,7 +18,8 @@
                 <div class="bm-avatar-edit">
                     <img id="avatar-preview" alt="Avatar" data-fallback />
                     <div>
-                        <input type="file" id="avatar-input" accept=".jpg,.jpeg,.png" />
+                        <input type="file" id="avatar-input" accept=".jpg,.jpeg,.png" style="display:none" />
+                        <button type="button" class="bm-btn bm-btn-outline bm-btn-sm" id="change-photo-btn">Change Photo</button>
                         <div class="bm-hint">Format: JPG, PNG. Max size 2MB.</div>
                     </div>
                 </div>
@@ -27,7 +28,7 @@
                 <div class="bm-form-section-title">Personal Information</div>
 
                 <div class="bm-field">
-                    <label class="bm-label" for="username">Username <span style="color:var(--bm-muted)">* Cannot be changed</span></label>
+                    <label class="bm-label" for="username">Username <span style="color:var(--bm-danger, #dc2626)">* Cannot be changed</span></label>
                     <input class="bm-input" id="username" type="text" readonly />
                 </div>
 
@@ -98,6 +99,11 @@
         if (msg) { err.textContent = msg; err.classList.add("show"); if (input) input.classList.add("invalid"); }
         else { err.textContent = ""; err.classList.remove("show"); if (input) input.classList.remove("invalid"); }
     }
+
+    // Change Photo button triggers hidden file input.
+    el("change-photo-btn").addEventListener("click", function () {
+        el("avatar-input").click();
+    });
 
     // Phone digits only.
     el("phoneNumber").addEventListener("input", function () {
